@@ -201,7 +201,9 @@ if [[ "$deploy" != none ]]; then
   # Branch/cleanliness were required before the version bump. Checks and the
   # bump may leave generated files, so release.ts git state is skipped here.
   deploy_options=(--skip-checks)
-  SKIP_GIT_CHECK=true npm run "deploy:$deploy" -- "${deploy_options[@]}"
+  deploy_script="deploy:$deploy"
+  [[ "$deploy" == production ]] && deploy_script="deploy:prod"
+  SKIP_GIT_CHECK=true npm run "$deploy_script" -- "${deploy_options[@]}"
   say "Checking the live sites"
   ok=true
   if [[ "$deploy" == both || "$deploy" == staging ]]; then
