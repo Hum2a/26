@@ -253,7 +253,7 @@ export const adminFeatures: readonly AdminFeature[] = [
     path: "results",
     summary: "The archive, Save & close, the public results page and result emails.",
     rehearsal:
-      "Finish a demo to the podium, wait for the archive, then Save & close; open /r for the public page.",
+      "Finish a demo to the podium, wait for the archive, then Save & close; open /r/:gameId for the public page.",
     owns: ["apps/api/src/results", "apps/api/src/archive", "apps/web/src/results"],
     status: (snapshot) =>
       snapshot.saved?.status === "saved"

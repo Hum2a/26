@@ -127,46 +127,63 @@ export class RoomCodeRegistry extends DurableObject<Env> {
     gameId: string;
     requestId: string;
     savedAt: string;
-  }): Promise<{ gameId: string; joinCode: string | null; savedAt: string }> {
-    return this.ctx.storage.transactionSync(() => {
-      const sql = this.ctx.storage.sql;
-      const gameId = input.gameId.toUpperCase();
-      const prior = sql
-        .exec<{ result_json: string }>(
-          "SELECT result_json FROM receipt WHERE principal = 'save' AND request_id = ? AND payload_digest = ?",
+  }): Promise<
+    | { ok: true; gameId: string; joinCode: string | null; savedAt: string }
+    | { ok: false; error: "digest_mismatch" | "not_found"; message: string }
+  > {
+    try {
+      return this.ctx.storage.transactionSync(() => {
+        const sql = this.ctx.storage.sql;
+        const gameId = input.gameId.toUpperCase();
+        const prior = sql
+          .exec<{ payload_digest: string; result_json: string }>(
+            "SELECT payload_digest, result_json FROM receipt WHERE principal = 'save' AND request_id = ?",
+            input.requestId,
+          )
+          .toArray()[0];
+        if (prior) {
+          if (prior.payload_digest !== gameId) {
+            throw new Error(digestMismatchMessage);
+          }
+          return {
+            ok: true as const,
+            ...(JSON.parse(prior.result_json) as {
+              gameId: string;
+              joinCode: string | null;
+              savedAt: string;
+            }),
+          };
+        }
+        const row = sql
+          .exec<{ join_code: string; saved_at: string | null }>(
+            "SELECT join_code, saved_at FROM code WHERE game_id = ?",
+            gameId,
+          )
+          .toArray()[0];
+        if (!row) {
+          throw new Error("This room could not be found.");
+        }
+        const savedAt = row.saved_at ?? input.savedAt;
+        if (!row.saved_at) {
+          sql.exec("UPDATE code SET saved_at = ? WHERE game_id = ?", savedAt, gameId);
+        }
+        const result = { gameId, joinCode: row.join_code, savedAt };
+        sql.exec(
+          "INSERT INTO receipt (principal, request_id, payload_digest, result_json) VALUES ('save', ?, ?, ?)",
           input.requestId,
           gameId,
-        )
-        .toArray()[0];
-      if (prior) {
-        return JSON.parse(prior.result_json) as {
-          gameId: string;
-          joinCode: string | null;
-          savedAt: string;
-        };
+          JSON.stringify(result),
+        );
+        return { ok: true as const, ...result };
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "This room could not be found.";
+      if (message === digestMismatchMessage) {
+        return { ok: false, error: "digest_mismatch", message };
       }
-      const row = sql
-        .exec<{ join_code: string; saved_at: string | null }>(
-          "SELECT join_code, saved_at FROM code WHERE game_id = ?",
-          gameId,
-        )
-        .toArray()[0];
-      if (!row) {
-        throw new Error("This room could not be found.");
-      }
-      const savedAt = row.saved_at ?? input.savedAt;
-      if (!row.saved_at) {
-        sql.exec("UPDATE code SET saved_at = ? WHERE game_id = ?", savedAt, gameId);
-      }
-      const result = { gameId, joinCode: row.join_code, savedAt };
-      sql.exec(
-        "INSERT INTO receipt (principal, request_id, payload_digest, result_json) VALUES ('save', ?, ?, ?)",
-        input.requestId,
-        gameId,
-        JSON.stringify(result),
-      );
-      return result;
-    });
+      return { ok: false, error: "not_found", message };
+    }
   }
 
   /**

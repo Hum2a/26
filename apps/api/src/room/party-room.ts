@@ -782,6 +782,13 @@ export class PartyRoom extends DurableObject<Env> {
     if (!room) {
       return { ok: false, error: "not_found", message: roomMissingMessage };
     }
+    if (isRoomSaved(this.ctx.storage.sql)) {
+      return {
+        ok: false,
+        error: "unauthenticated",
+        message: roomSavedClosedMessage,
+      };
+    }
     const check = await this.verifyGuest(
       input.playerId,
       input.secret,
@@ -1012,6 +1019,9 @@ export class PartyRoom extends DurableObject<Env> {
   }): Promise<{ ok: true } | { ok: false }> {
     const room = this.readRoom();
     if (!room) {
+      return { ok: false };
+    }
+    if (isRoomSaved(this.ctx.storage.sql)) {
       return { ok: false };
     }
     const record = await createSqliteRoomCredentialDirectory(this.ctx.storage.sql).get(
@@ -1925,8 +1935,7 @@ export class PartyRoom extends DurableObject<Env> {
       return {
         ok: false,
         error: "invalid",
-        message:
-          error instanceof Error ? error.message : roomSaveNotReadyMessage,
+        message: error instanceof Error ? error.message : roomSaveNotReadyMessage,
       };
     }
     if (!result.ok) {
@@ -3813,6 +3822,9 @@ export class PartyRoom extends DurableObject<Env> {
   ): Promise<{ ok: true; attachment: SocketAttachment } | Failure> {
     const cookie = request.headers.get("cookie") ?? undefined;
     if (role === "guest") {
+      if (isRoomSaved(this.ctx.storage.sql)) {
+        return denied(401, "unauthenticated", roomSavedClosedMessage);
+      }
       const protocol = request.headers.get("sec-websocket-protocol");
       const bot = protocol?.match(/^26-bot\.([0-9a-f-]{36})\.([A-Za-z0-9_-]{43})$/i);
       if (
@@ -3849,6 +3861,12 @@ export class PartyRoom extends DurableObject<Env> {
         rehearsalOutage(this.ctx.storage.sql, "control", now.getTime())
       )
         return denied(503, "unauthenticated", "Rehearsal host disconnect is active.");
+      if (
+        (role === "stage" || role === "presenter") &&
+        isRoomSaved(this.ctx.storage.sql)
+      ) {
+        return denied(401, "unauthenticated", roomSavedClosedMessage);
+      }
       const credentialRole: RoomCredentialRole =
         role === "stage" ? "presentation" : role;
       const presented = readCredentialCookie(cookie, credentialRole);

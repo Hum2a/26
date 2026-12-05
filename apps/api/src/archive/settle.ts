@@ -36,33 +36,6 @@ export async function archiveWriterFor(
 }
 
 /**
- * Reads a public publication from Neon without waking a room Durable Object.
- * Used when a join code was forgotten after destroy; local SQLite mirrors are
- * room-scoped and are not consulted here.
- */
-export async function neonPublicArchive(
-  env: { APP_ENV?: string; DATABASE_URL?: string },
-  gameId: string,
-): Promise<Awaited<ReturnType<ArchiveWriter["readPublic"]>>> {
-  const databaseUrl = presentBinding(env.DATABASE_URL);
-  if (!databaseUrl) {
-    return null;
-  }
-  const appEnv =
-    env.APP_ENV === "staging" || env.APP_ENV === "production" ? env.APP_ENV : "local";
-  const database = await openDatabase({
-    APP_ENV: appEnv,
-    DATABASE_URL: databaseUrl,
-  });
-  const writer = postgresArchive(database);
-  try {
-    return await writer.readPublic(gameId);
-  } finally {
-    await writer.close?.();
-  }
-}
-
-/**
  * Runs after the room alarm has committed gameplay. A database failure here
  * reschedules the export and does not roll back the podium.
  */

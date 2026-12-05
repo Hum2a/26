@@ -7727,7 +7727,7 @@ Local tick cadence varied between runs (5.5–7.6 ticks a second) with machine l
 
 **Status.** Implemented so a finished birthday lobby can stop being “open forever” without Destroy wiping it.
 
-**What works.** After podium with archive `completed`, **Results → Save & close this night** seals the room: guests and stage disconnect, joining stays closed, live timers cancel (retention/archive jobs kept), Durable Object data and R2 photos remain, and the registry keeps the join code with `saved_at`. Rooms list shows a Saved badge. Destroy remains for rehearsal junk and now warns that gallery photos go with it. Public `/r/:gameId` can still read Neon standings after a destroy when `DATABASE_URL` is set.
+**What works.** After podium with archive `completed`, **Results → Save & close this night** seals the room: guests and stage disconnect (close 4000) and their credentials are revoked, joining and reconnects stay closed, live timers cancel (retention/archive jobs kept), Durable Object data and R2 photos remain, and the registry keeps the join code with `saved_at`. Rooms list shows a Saved badge and the overview hides live join/stage controls. Destroy remains for rehearsal junk and warns that gallery photos go with it; after Destroy, `/r/:gameId` is unknown.
 
 **Checks.** `npm run typecheck` passed. `npm run lint` passed (15 existing Fast Refresh warnings). API `test/save-close.spec.ts` (room project) passed 2/2. Admin web tests for results, danger zone, rooms and features passed 18/18.
 

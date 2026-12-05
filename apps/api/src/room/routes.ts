@@ -39,8 +39,6 @@ import {
 } from "../wall/moderation.ts";
 import { acceptedKey } from "../media/keys.ts";
 import { sampleWallPostCount, type SampleMedia } from "./sample.ts";
-import { neonPublicArchive } from "../archive/settle.ts";
-import { toPublicResults } from "../results/project.ts";
 
 /** Pictures shipped with the app, used as sample wall photos. */
 const samplePictures = [
@@ -538,11 +536,15 @@ export function registerRoomRoutes(app: Hono<{ Bindings: Env }>): void {
         const status = saved.error === "invalid" ? 400 : 401;
         return roomFailure(status, saved.error, saved.message);
       }
-      await registry.markRoomSaved({
+      const listed = await registry.markRoomSaved({
         gameId: gameId.data,
         requestId,
         savedAt: saved.savedAt,
       });
+      if (!listed.ok) {
+        const status = listed.error === "digest_mismatch" ? 409 : 404;
+        return roomFailure(status, listed.error, listed.message);
+      }
       return jsonData(
         playCommandSchema.parse({
           ok: true,
@@ -795,21 +797,14 @@ export function registerRoomRoutes(app: Hono<{ Bindings: Env }>): void {
       return roomFailure(404, "not_found", roomMissingMessage);
     }
     const known = await codes(c.env).hasGame(gameId.data);
-    if (known) {
-      try {
-        const status = await room(c.env, gameId.data).publishedResults();
-        return jsonData(publicResultsSchema.parse(status));
-      } catch {
-        return jsonData(publicResultsSchema.parse({ state: "unknown" }));
-      }
+    if (!known) {
+      // Destroy frees the join code. Prefer Save & close so Results stay served
+      // from the living room without opening Neon on every unknown game id.
+      return jsonData(publicResultsSchema.parse({ state: "unknown" }));
     }
-    // A destroyed room still serves standings from Neon when a publication exists.
     try {
-      const published = await neonPublicArchive(c.env, gameId.data);
-      if (!published) {
-        return jsonData(publicResultsSchema.parse({ state: "unknown" }));
-      }
-      return jsonData(publicResultsSchema.parse(toPublicResults(published)));
+      const status = await room(c.env, gameId.data).publishedResults();
+      return jsonData(publicResultsSchema.parse(status));
     } catch {
       return jsonData(publicResultsSchema.parse({ state: "unknown" }));
     }

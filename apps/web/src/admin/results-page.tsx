@@ -29,9 +29,7 @@ export function AdminResultsPage() {
   const locked = busy || connection !== "open" || command.retryable;
   const saved = snapshot.saved?.status === "saved";
   const canSaveClose =
-    !saved &&
-    snapshot.phase === "podium" &&
-    snapshot.archive?.status === "completed";
+    !saved && snapshot.phase === "podium" && snapshot.archive?.status === "completed";
   async function download() {
     setDownloading(true);
     try {
@@ -181,16 +179,13 @@ export function AdminResultsPage() {
                 stay here.
               </p>
             ) : canSaveClose ? (
-              <Button
-                disabled={locked}
-                onClick={() => setSaving(true)}
-              >
+              <Button disabled={locked} onClick={() => setSaving(true)}>
                 Save & close this night
               </Button>
             ) : snapshot.phase === "podium" ? (
               <p>
-                When the archive status is completed, Save & close keeps the night without
-                leaving a live lobby open forever.
+                When the archive status is completed, Save & close keeps the night
+                without leaving a live lobby open forever.
               </p>
             ) : null}
             <Link
@@ -261,9 +256,9 @@ export function AdminResultsPage() {
         }}
       >
         <p>
-          Phones and the stage disconnect. Joining stays closed. Standings, highlights and
-          photos remain on Results. Destroy is still available later if you truly want to
-          delete the room.
+          Phones and the stage disconnect. Joining stays closed. Standings, highlights
+          and photos remain on Results. Destroy is still available later if you truly
+          want to delete the room.
         </p>
       </ConfirmDialog>
     </section>

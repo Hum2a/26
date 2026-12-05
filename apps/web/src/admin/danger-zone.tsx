@@ -62,8 +62,9 @@ export function DangerZone() {
             >
               <h3>Night saved</h3>
               <p>
-                Live play is closed. Standings, highlights and photos stay available from
-                Results. You can reopen this room from admin any time to inspect it.
+                Live play is closed. Standings, highlights and photos stay available
+                from Results. You can reopen this room from admin any time to inspect
+                it.
               </p>
             </motion.div>
           ) : null}
@@ -75,8 +76,8 @@ export function DangerZone() {
           >
             <h3>Destroy this room</h3>
             <p>
-              Disconnects every phone and the stage, deletes players, answers, scores and
-              photos from this room, and frees the join code. Prefer Save & close on
+              Disconnects every phone and the stage, deletes players, answers, scores
+              and photos from this room, and frees the join code. Prefer Save & close on
               Results after the archive finishes if you want to keep the night.
             </p>
             <Button

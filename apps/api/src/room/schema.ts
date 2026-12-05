@@ -574,4 +574,3 @@ function addColumn(
     sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
   }
 }
-

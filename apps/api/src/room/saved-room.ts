@@ -62,6 +62,7 @@ export function markRoomSaved(sql: SqlStorage, nowMs: number): SavedRoomState {
     status: "saved",
     savedAt: nowMs,
   };
+  const sealedAt = new Date(nowMs).toISOString();
   writeRoundState(sql, "__room", "saved", saved);
   changeAdmission(sql, false, nowMs);
   for (const row of sql
@@ -75,11 +76,19 @@ export function markRoomSaved(sql: SqlStorage, nowMs: number): SavedRoomState {
       row.job_id,
     );
   }
+  // Guests and the stage cannot reconnect; control stays for admin resume.
+  sql.exec(
+    `UPDATE credential
+     SET revoked_at = ?
+     WHERE principal IN ('guest', 'presentation', 'presenter')
+       AND revoked_at IS NULL`,
+    sealedAt,
+  );
   sql.exec(`UPDATE room SET state_version = state_version + 1`);
   sql.exec(
     `INSERT INTO audit (kind, principal, created_at, detail) VALUES (?, 'control', ?, ?)`,
     "room_saved",
-    new Date(nowMs).toISOString(),
+    sealedAt,
     JSON.stringify({ savedAt: nowMs }),
   );
   return saved;
