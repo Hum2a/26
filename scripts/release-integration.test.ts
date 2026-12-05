@@ -771,7 +771,7 @@ describe("release.sh wrapper", () => {
       );
       assert.equal(result.status, 0, result.stderr);
       assert.deepEqual(loggedCommands(result.log, "NPM"), [
-        "run deploy:production -- --skip-checks",
+        "run deploy:prod -- --skip-checks",
       ]);
       assert.deepEqual(loggedCommands(result.log, "DEPLOY"), ["SKIP_GIT_CHECK=true"]);
     });
@@ -839,7 +839,7 @@ describe("release.sh wrapper", () => {
         assert.equal(result.status, 0, result.stderr);
         assert.doesNotMatch(result.stderr, /frozen/);
         assert.deepEqual(loggedCommands(result.log, "NPM"), [
-          "run deploy:production -- --skip-checks",
+          "run deploy:prod -- --skip-checks",
         ]);
       });
     }
