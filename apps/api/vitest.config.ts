@@ -69,6 +69,7 @@ export default defineConfig({
             "test/party-rounds.spec.ts",
             "test/best-dressed.spec.ts",
             "test/end-destroy.spec.ts",
+            "test/save-close.spec.ts",
             "test/push-luck-room.spec.ts",
             "test/player-control.spec.ts",
             "test/projector-pairing.spec.ts",

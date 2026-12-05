@@ -34,3 +34,25 @@ it("opens and closes the guest join link modal", async () => {
 
   expect(screen.queryByRole("dialog", { name: "Guest join link" })).toBeNull();
 });
+
+it("hides live join and stage actions for a saved night", async () => {
+  setupControls({
+    ...roomFixture,
+    phase: "podium",
+    saved: { status: "saved", savedAt: 1_700_000_000_000 },
+  });
+  await mountControls(<RoomOverview />);
+
+  expect(screen.getByText("This night is saved.")).toBeTruthy();
+  expect(screen.getByText("Saved")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Show guest QR code" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Guest join link ↗" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Open the stage ↗" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Open live controls" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Open results" })).toBeTruthy();
+  expect(
+    screen.getByText(
+      "Joining is closed. Guests use the public results page, not this code.",
+    ),
+  ).toBeTruthy();
+});

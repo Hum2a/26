@@ -75,7 +75,8 @@ const registryStatements = [
   `CREATE TABLE IF NOT EXISTS code (
     join_code TEXT PRIMARY KEY,
     game_id TEXT NOT NULL UNIQUE,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    saved_at TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS receipt (
     principal TEXT NOT NULL,
@@ -420,7 +421,8 @@ const scheduleStatements = [
 
 /** 16: answer-trend switches on the room row (`trend_*`). */
 const PARTY_SCHEMA_VERSION = 16;
-const REGISTRY_SCHEMA_VERSION = 1;
+/** 2: `code.saved_at` for Save & close nights that stay listed. */
+const REGISTRY_SCHEMA_VERSION = 2;
 
 function hasTable(sql: SqlStorage, name: string): boolean {
   return (
@@ -527,7 +529,35 @@ export function ensurePartySchema(sql: SqlStorage): void {
 }
 
 export function ensureRegistrySchema(sql: SqlStorage): void {
-  ensure(sql, registryStatements);
+  if (hasTable(sql, "schema_meta")) {
+    const meta = sql
+      .exec<{ version: number }>("SELECT version FROM schema_meta WHERE id = 1")
+      .toArray()[0];
+    if (meta?.version === REGISTRY_SCHEMA_VERSION) {
+      return;
+    }
+    if (meta && (meta.version < 1 || meta.version > REGISTRY_SCHEMA_VERSION)) {
+      throw new Error(`Unsupported registry schema version ${meta.version}.`);
+    }
+  }
+  for (const statement of registryStatements) {
+    sql.exec(statement);
+  }
+  addColumn(sql, "code", "saved_at", "TEXT");
+  const existing = sql
+    .exec<{ version: number }>("SELECT version FROM schema_meta WHERE id = 1")
+    .toArray()[0];
+  if (!existing) {
+    sql.exec("INSERT INTO schema_meta (id, version) VALUES (1, 2)");
+    return;
+  }
+  if (existing.version === 1) {
+    sql.exec("UPDATE schema_meta SET version = 2 WHERE id = 1");
+    return;
+  }
+  if (existing.version !== 2) {
+    throw new Error(`Unsupported registry schema version ${existing.version}.`);
+  }
 }
 
 function addColumn(
@@ -542,32 +572,5 @@ function addColumn(
     .some((row) => row.name === column);
   if (!present) {
     sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
-  }
-}
-
-function ensure(sql: SqlStorage, statements: string[]): void {
-  if (hasTable(sql, "schema_meta")) {
-    const meta = sql
-      .exec<{ version: number }>("SELECT version FROM schema_meta WHERE id = 1")
-      .toArray()[0];
-    if (meta?.version === REGISTRY_SCHEMA_VERSION) {
-      return;
-    }
-    if (meta && meta.version !== REGISTRY_SCHEMA_VERSION) {
-      throw new Error(`Unsupported room schema version ${meta.version}.`);
-    }
-  }
-  for (const statement of statements) {
-    sql.exec(statement);
-  }
-  const existing = sql
-    .exec<{ version: number }>("SELECT version FROM schema_meta WHERE id = 1")
-    .toArray()[0];
-  if (!existing) {
-    sql.exec("INSERT INTO schema_meta (id, version) VALUES (1, 1)");
-    return;
-  }
-  if (existing.version !== 1) {
-    throw new Error(`Unsupported room schema version ${existing.version}.`);
   }
 }

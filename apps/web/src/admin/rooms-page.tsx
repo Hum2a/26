@@ -123,7 +123,7 @@ export function RoomsPage({ overview = false }: { overview?: boolean }) {
       <p className="admin-lede">
         {overview
           ? "See the selected room, open a lobby, or jump into tonight’s controls. Creating or switching rooms selects one room for this browser, including its stage."
-          : "Every saved lobby, newest first. Opening a room selects it for this browser, including its stage."}
+          : "Every lobby, newest first — including nights sealed with Save & close. Opening a room selects it for this browser, including its stage."}
       </p>
       <label>
         Custom lobby code (optional){" "}
@@ -205,15 +205,21 @@ export function RoomsPage({ overview = false }: { overview?: boolean }) {
       ) : null}
       {rooms.length > 0 ? (
         <>
-          <h2>{overview ? "Recent rooms" : "Saved rooms"}</h2>
+          <h2>{overview ? "Recent rooms" : "Rooms"}</h2>
           <p>
-            Listed newest first. Open a room to check its current phase and connections.
+            Listed newest first. A Saved badge means Save & close sealed that night;
+            open it to inspect Results without keeping live play open.
           </p>
           <ul className="admin-room-list">
             {(overview ? rooms.slice(0, 3) : rooms).map((room) => (
               <li key={room.gameId}>
                 <div>
                   <strong>{room.joinCode}</strong>
+                  {room.savedAt ? (
+                    <span className="admin-badge" data-tone="ok">
+                      Saved
+                    </span>
+                  ) : null}
                   <time dateTime={room.createdAt}>
                     {new Date(room.createdAt).toLocaleString("en-GB")}
                   </time>
@@ -367,35 +373,43 @@ function SampleSeed({ gameId }: { gameId: string }) {
 
 export function RoomOverview() {
   const { snapshot, connection, notice } = useAdminRoom();
+  const saved = snapshot.saved?.status === "saved";
   return (
     <section className="admin-section">
       <header className="admin-page-heading">
         <div>
           <p className="entry-eyebrow">This room</p>
           <h1>
-            {snapshot.phase === "lobby"
-              ? "Ready for the room."
-              : snapshot.phase === "podium"
-                ? "The night, completed."
-                : "Your room, live."}
+            {saved
+              ? "This night is saved."
+              : snapshot.phase === "lobby"
+                ? "Ready for the room."
+                : snapshot.phase === "podium"
+                  ? "The night, completed."
+                  : "Your room, live."}
           </h1>
         </div>
-        <span className="admin-badge" data-tone={connection === "open" ? "ok" : "warn"}>
+        <span
+          className="admin-badge"
+          data-tone={saved ? "ok" : connection === "open" ? "ok" : "warn"}
+        >
           <span
             className="admin-status-dot"
-            data-tone={connection === "open" ? "ok" : "warn"}
+            data-tone={saved ? "ok" : connection === "open" ? "ok" : "warn"}
             aria-hidden="true"
           />
-          {connection === "open" ? "Live" : "Reconnecting"}
+          {saved ? "Saved" : connection === "open" ? "Live" : "Reconnecting"}
         </span>
       </header>
       <p className="admin-lede">
-        {connection === "open"
-          ? "Connected. Room details update as guests join and you advance the show."
-          : "Reconnecting. Room details may be out of date; live controls wait until connected."}
+        {saved
+          ? "Live play is closed. Open Results for the archive and photos; Destroy only if you mean to delete this night."
+          : connection === "open"
+            ? "Connected. Room details update as guests join and you advance the show."
+            : "Reconnecting. Room details may be out of date; live controls wait until connected."}
       </p>
       <EntryNotice message={notice} />
-      {snapshot.kartLobby ? (
+      {!saved && snapshot.kartLobby ? (
         <section className="admin-current" aria-label="Kart lobby details">
           <h2>Kart-only lobby</h2>
           <p>Mario circuit · one lap · three-minute limit · up to 80 racers.</p>
@@ -410,29 +424,35 @@ export function RoomOverview() {
         </section>
       ) : null}
       <div className="admin-current">
-        <p className="entry-eyebrow">Guests join with this code</p>
+        <p className="entry-eyebrow">
+          {saved ? "Saved room code" : "Guests join with this code"}
+        </p>
         <p className="admin-room-code" aria-label={`Join code ${snapshot.joinCode}`}>
           {snapshot.joinCode}
         </p>
         <p className="admin-meta">{snapshot.gameId}</p>
-        <div className="admin-actions">
-          <a
-            className="entry-text-link"
-            href={`/j/${snapshot.joinCode}`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Guest join link ↗
-          </a>
-          <Dialog
-            title="Guest join link"
-            triggerLabel="Show guest QR code"
-            triggerVariant="secondary"
-          >
-            <p>Guests can scan this code or copy the link below.</p>
-            <JoinMark code={snapshot.joinCode} allowCopy />
-          </Dialog>
-        </div>
+        {!saved ? (
+          <div className="admin-actions">
+            <a
+              className="entry-text-link"
+              href={`/j/${snapshot.joinCode}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Guest join link ↗
+            </a>
+            <Dialog
+              title="Guest join link"
+              triggerLabel="Show guest QR code"
+              triggerVariant="secondary"
+            >
+              <p>Guests can scan this code or copy the link below.</p>
+              <JoinMark code={snapshot.joinCode} allowCopy />
+            </Dialog>
+          </div>
+        ) : (
+          <p>Joining is closed. Guests use the public results page, not this code.</p>
+        )}
       </div>
       <dl className="admin-stat-grid">
         <div className="admin-stat">
@@ -440,6 +460,7 @@ export function RoomOverview() {
           <dd>
             {snapshot.phase}
             {snapshot.paused ? " · paused" : ""}
+            {saved ? " · saved" : ""}
           </dd>
         </div>
         <div className="admin-stat">
@@ -449,9 +470,11 @@ export function RoomOverview() {
         <div className="admin-stat">
           <dt>Connected now</dt>
           <dd>
-            {snapshot.connections
-              ? `${snapshot.connections.guests} phones · ${snapshot.connections.stage} stage`
-              : "Unavailable"}
+            {saved
+              ? "Closed"
+              : snapshot.connections
+                ? `${snapshot.connections.guests} phones · ${snapshot.connections.stage} stage`
+                : "Unavailable"}
           </dd>
         </div>
         <div className="admin-stat">
@@ -460,20 +483,28 @@ export function RoomOverview() {
         </div>
       </dl>
       <div className="admin-actions">
-        <LinkButton to="live">Open live controls</LinkButton>
-        <a
-          className="entry-text-link"
-          href={`/host?code=${snapshot.joinCode}`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Open the stage ↗
-        </a>
+        {saved ? (
+          <LinkButton to="results">Open results</LinkButton>
+        ) : (
+          <>
+            <LinkButton to="live">Open live controls</LinkButton>
+            <a
+              className="entry-text-link"
+              href={`/host?code=${snapshot.joinCode}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Open the stage ↗
+            </a>
+          </>
+        )}
         <LinkButton to="/admin/rooms" variant="secondary">
           Choose another room
         </LinkButton>
       </div>
-      {snapshot.players.length === 0 ? <SampleSeed gameId={snapshot.gameId} /> : null}
+      {!saved && snapshot.players.length === 0 ? (
+        <SampleSeed gameId={snapshot.gameId} />
+      ) : null}
       <section aria-label="Everything in this room" className="grid gap-3">
         <h2>In this room</h2>
         <ul className="admin-feature-grid">

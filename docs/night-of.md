@@ -148,8 +148,14 @@ opened at all. Full steps: [event runbook](event-runbook.md).
 6. Retry email jobs if Room health shows pending or failed mail. Production
    sends to the guest address they gave. Staging only mails the configured test
    recipient.
-7. Leave the admin tab until those checks are done, then sign out. Close the
-   projector browser.
+7. On **Results**, once archive status is **completed**, press **Save & close
+   this night**. Phones and the stage disconnect, guest credentials are revoked,
+   joining stays closed, and the Durable Object plus Neon archive and photos
+   remain. Prefer this over Destroy so the birthday night is not deleted.
+8. Leave the admin tab until those checks are done, then sign out. Close the
+   projector browser. Do **not** Destroy the birthday room unless you intend to
+   delete its photos and free the join code; after Destroy, `/r/{gameId}` is
+   unknown.
 
 ## Not on this sheet
 

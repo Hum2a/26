@@ -53,6 +53,18 @@ it("does not offer ending the game from the lobby", async () => {
   expect(screen.getByRole("button", { name: "Destroy room…" })).toBeTruthy();
 });
 
+it("shows that a saved night is already closed", async () => {
+  setupControls({
+    ...playingFixture,
+    phase: "podium",
+    saved: { status: "saved", savedAt: 1_700_000_000_000 },
+  });
+  await mount();
+  expect(screen.queryByRole("button", { name: "End game now" })).toBeNull();
+  expect(screen.getByText("Night saved")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Destroy room…" })).toBeTruthy();
+});
+
 it("destroys the room only once its join code is typed", async () => {
   vi.mocked(playRoom).mockResolvedValue({ ...success, destroyed: true });
   await mount();

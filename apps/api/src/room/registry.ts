@@ -93,8 +93,14 @@ export class RoomCodeRegistry extends DurableObject<Env> {
 
   async listRooms(input: { before?: number; limit: number }) {
     const rows = this.ctx.storage.sql
-      .exec<{ cursor: number; game_id: string; join_code: string; created_at: string }>(
-        `SELECT rowid AS cursor, game_id, join_code, created_at FROM code
+      .exec<{
+        cursor: number;
+        game_id: string;
+        join_code: string;
+        created_at: string;
+        saved_at: string | null;
+      }>(
+        `SELECT rowid AS cursor, game_id, join_code, created_at, saved_at FROM code
        WHERE rowid < ? ORDER BY rowid DESC LIMIT ?`,
         input.before ?? Number.MAX_SAFE_INTEGER,
         input.limit + 1,
@@ -106,9 +112,106 @@ export class RoomCodeRegistry extends DurableObject<Env> {
         gameId: row.game_id,
         joinCode: row.join_code,
         createdAt: row.created_at,
+        savedAt: row.saved_at,
       })),
       nextCursor: rows.length > input.limit ? String(page.at(-1)!.cursor) : null,
     };
+  }
+
+  /**
+   * Rejects a save request id that already sealed a different room, so the
+   * HTTP route can refuse before calling saveCloseRoom.
+   */
+  async assertSaveRequestId(input: {
+    gameId: string;
+    requestId: string;
+  }): Promise<{ ok: true } | { ok: false; error: "digest_mismatch"; message: string }> {
+    const gameId = input.gameId.toUpperCase();
+    const prior = this.ctx.storage.sql
+      .exec<{ payload_digest: string }>(
+        "SELECT payload_digest FROM receipt WHERE principal = 'save' AND request_id = ?",
+        input.requestId,
+      )
+      .toArray()[0];
+    if (prior && prior.payload_digest !== gameId) {
+      return {
+        ok: false,
+        error: "digest_mismatch",
+        message: digestMismatchMessage,
+      };
+    }
+    return { ok: true };
+  }
+
+  /**
+   * Records that a finished night was saved and closed. The join code stays
+   * listed so Results and admin resume keep working; joining stays closed in
+   * the room itself.
+   */
+  async markRoomSaved(input: {
+    gameId: string;
+    requestId: string;
+    savedAt: string;
+  }): Promise<
+    | { ok: true; gameId: string; joinCode: string | null; savedAt: string }
+    | { ok: false; error: "digest_mismatch" | "not_found"; message: string }
+  > {
+    const roomMissing = "This room could not be found.";
+    try {
+      return this.ctx.storage.transactionSync(() => {
+        const sql = this.ctx.storage.sql;
+        const gameId = input.gameId.toUpperCase();
+        const prior = sql
+          .exec<{ payload_digest: string; result_json: string }>(
+            "SELECT payload_digest, result_json FROM receipt WHERE principal = 'save' AND request_id = ?",
+            input.requestId,
+          )
+          .toArray()[0];
+        if (prior) {
+          if (prior.payload_digest !== gameId) {
+            throw new Error(digestMismatchMessage);
+          }
+          return {
+            ok: true as const,
+            ...(JSON.parse(prior.result_json) as {
+              gameId: string;
+              joinCode: string | null;
+              savedAt: string;
+            }),
+          };
+        }
+        const row = sql
+          .exec<{ join_code: string; saved_at: string | null }>(
+            "SELECT join_code, saved_at FROM code WHERE game_id = ?",
+            gameId,
+          )
+          .toArray()[0];
+        if (!row) {
+          throw new Error(roomMissing);
+        }
+        const savedAt = row.saved_at ?? input.savedAt;
+        if (!row.saved_at) {
+          sql.exec("UPDATE code SET saved_at = ? WHERE game_id = ?", savedAt, gameId);
+        }
+        const result = { gameId, joinCode: row.join_code, savedAt };
+        sql.exec(
+          "INSERT INTO receipt (principal, request_id, payload_digest, result_json) VALUES ('save', ?, ?, ?)",
+          input.requestId,
+          gameId,
+          JSON.stringify(result),
+        );
+        return { ok: true as const, ...result };
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : roomMissing;
+      if (message === digestMismatchMessage) {
+        return { ok: false, error: "digest_mismatch", message };
+      }
+      if (message === roomMissing) {
+        return { ok: false, error: "not_found", message };
+      }
+      throw error;
+    }
   }
 
   /**

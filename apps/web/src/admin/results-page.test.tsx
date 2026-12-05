@@ -28,6 +28,7 @@ it("keeps live totals visible while the final archive is pending", async () => {
     screen.getByRole("link", { name: "Open public results ↗" }).getAttribute("href"),
   ).toBe("/r/ABCDEFGH");
   expect(screen.queryByRole("button", { name: "Retry archive export" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Save & close this night" })).toBeNull();
 });
 it("reviews a failed archive retry without changing public or live scores", async () => {
   setupControls({
@@ -37,11 +38,39 @@ it("reviews a failed archive retry without changing public or live scores", asyn
   });
   vi.mocked(readSection).mockResolvedValue({ state: "preparing" });
   await mountControls(<AdminResultsPage />);
+  expect(screen.queryByRole("button", { name: "Save & close this night" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Retry archive export" }));
   expect(playRoom).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("dialog").querySelectorAll("button")[1]!);
   await screen.findByText("The archive export will try again. The podium stays up.");
   expect(playRoom).toHaveBeenCalledWith(
     expect.objectContaining({ action: "retry-archive" }),
+  );
+});
+
+it("offers Save & close only after a completed archive", async () => {
+  setupControls({
+    ...playingFixture,
+    phase: "podium",
+    archive: { status: "completed", revision: 1, attempts: 1 },
+  });
+  vi.mocked(readSection).mockResolvedValue({ state: "ready", standings: [] });
+  vi.mocked(playRoom).mockResolvedValue({
+    ok: true,
+    phase: "podium",
+    paused: false,
+    held: false,
+    stateVersion: 2,
+    saved: true,
+  });
+  await mountControls(<AdminResultsPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Save & close this night" }));
+  expect(playRoom).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("dialog").querySelectorAll("button")[1]!);
+  await screen.findByText(
+    "This night is saved and closed. Results and photos stay available.",
+  );
+  expect(playRoom).toHaveBeenCalledWith(
+    expect.objectContaining({ action: "save-close" }),
   );
 });

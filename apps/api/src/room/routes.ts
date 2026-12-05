@@ -463,6 +463,7 @@ export function registerRoomRoutes(app: Hono<{ Bindings: Env }>): void {
       "skip",
       "finish",
       "end-now",
+      "save-close",
       "destroy",
       "reveal-names",
       "hide",
@@ -528,6 +529,40 @@ export function registerRoomRoutes(app: Hono<{ Bindings: Env }>): void {
       nowMs: Date.now(),
     };
     const target = room(c.env, gameId.data);
+    if (command === "save-close") {
+      const registry = codes(c.env);
+      const receipt = await registry.assertSaveRequestId({
+        gameId: gameId.data,
+        requestId,
+      });
+      if (!receipt.ok) {
+        return roomFailure(409, receipt.error, receipt.message);
+      }
+      const saved = await target.saveCloseRoom(input);
+      if (!saved.ok) {
+        const status = saved.error === "invalid" ? 400 : 401;
+        return roomFailure(status, saved.error, saved.message);
+      }
+      const listed = await registry.markRoomSaved({
+        gameId: gameId.data,
+        requestId,
+        savedAt: saved.savedAt,
+      });
+      if (!listed.ok) {
+        const status = listed.error === "digest_mismatch" ? 409 : 404;
+        return roomFailure(status, listed.error, listed.message);
+      }
+      return jsonData(
+        playCommandSchema.parse({
+          ok: true,
+          phase: saved.phase,
+          paused: saved.paused,
+          held: saved.held,
+          stateVersion: saved.stateVersion,
+          saved: true,
+        }),
+      );
+    }
     if (command === "destroy") {
       const destroyedReply = jsonData(
         playCommandSchema.parse({
@@ -770,6 +805,8 @@ export function registerRoomRoutes(app: Hono<{ Bindings: Env }>): void {
     }
     const known = await codes(c.env).hasGame(gameId.data);
     if (!known) {
+      // Destroy frees the join code. Prefer Save & close so Results stay served
+      // from the living room without opening Neon on every unknown game id.
       return jsonData(publicResultsSchema.parse({ state: "unknown" }));
     }
     try {

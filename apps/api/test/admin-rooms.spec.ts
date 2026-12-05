@@ -153,7 +153,9 @@ describe("recoverable admin rooms", () => {
       "createdAt",
       "gameId",
       "joinCode",
+      "savedAt",
     ]);
+    expect(first.rooms[0]!.savedAt).toBeNull();
   });
   it("recovers current state, persists credentials and rejects revoked or expired access", async () => {
     const registry = env.ROOM_CODE_REGISTRY.getByName(`recover-${crypto.randomUUID()}`);

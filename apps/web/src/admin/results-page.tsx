@@ -17,6 +17,7 @@ export function AdminResultsPage() {
   const [downloading, setDownloading] = useState(false);
   const [message, setMessage] = useState("");
   const [review, setReview] = useState(false);
+  const [saving, setSaving] = useState(false);
   const read = useCallback(
     () => readSection(`/api/rooms/${snapshot.gameId}/results`, publicResultsSchema),
     [snapshot.gameId],
@@ -26,6 +27,9 @@ export function AdminResultsPage() {
     `${snapshot.archive?.revision}:${snapshot.archive?.status}`,
   );
   const locked = busy || connection !== "open" || command.retryable;
+  const saved = snapshot.saved?.status === "saved";
+  const canSaveClose =
+    !saved && snapshot.phase === "podium" && snapshot.archive?.status === "completed";
   async function download() {
     setDownloading(true);
     try {
@@ -169,6 +173,21 @@ export function AdminResultsPage() {
                 Retry archive export
               </Button>
             ) : null}
+            {saved ? (
+              <p role="status">
+                This night is saved and closed. Live play is off; the archive and photos
+                stay here.
+              </p>
+            ) : canSaveClose ? (
+              <Button disabled={locked} onClick={() => setSaving(true)}>
+                Save & close this night
+              </Button>
+            ) : snapshot.phase === "podium" ? (
+              <p>
+                When the archive status is completed, Save & close keeps the night
+                without leaving a live lobby open forever.
+              </p>
+            ) : null}
             <Link
               className="entry-text-link"
               to={`/r/${snapshot.gameId}`}
@@ -221,6 +240,25 @@ export function AdminResultsPage() {
         <p>
           Retry the failed export using the existing archive record. The podium remains
           available.
+        </p>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={saving}
+        title="Save and close this night?"
+        confirmLabel="Save & close"
+        disabled={locked || !canSaveClose}
+        onClose={() => setSaving(false)}
+        onConfirm={() => {
+          if (!locked && canSaveClose) {
+            void execute({ action: "save-close" }, "Save & close", "results");
+            setSaving(false);
+          }
+        }}
+      >
+        <p>
+          Phones and the stage disconnect. Joining stays closed. Standings, highlights
+          and photos remain on Results. Destroy is still available later if you truly
+          want to delete the room.
         </p>
       </ConfirmDialog>
     </section>

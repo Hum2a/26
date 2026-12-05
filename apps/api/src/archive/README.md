@@ -44,3 +44,5 @@ npm may swallow `--env` and forward only the name. `npm run archive:migrate -- -
 Local development without `DATABASE_URL` keeps a mirror inside the room (`dev_archive_*`). That mirror is not used when `APP_ENV` is staging or production. Those environments need `DATABASE_URL`; if it is missing, the export fails and the podium stays up.
 
 The admin screen shows pending, failed, or completed. **Retry archive export** re-queues a failed job through the same scheduler. The public results route says "Preparing results." while the export is pending or failed, and it does not include standings or device rows. A ready game adds the public projection described in `src/results/README.md`.
+
+After a completed export, **Save & close** on Results seals the night: phones disconnect, guest and stage credentials are revoked, joining stays closed, Durable Object data and R2 photos remain, and the registry keeps the game id with `saved_at`. Prefer that over Destroy when you want to keep a birthday night without leaving live play open. Destroy frees the join code and deletes room SQLite and R2 objects; public `/r/:gameId` then becomes unknown even if Neon rows remain.
