@@ -23,6 +23,14 @@ import {
 import { readRoundState } from "../questions/round-state.ts";
 import { readAdmission } from "./admission.ts";
 import {
+  assertRoomNotSaved,
+  isRoomSaved,
+  markRoomSaved,
+  readSavedRoom,
+  roomSavedClosedMessage,
+  roomSaveNotReadyMessage,
+} from "./saved-room.ts";
+import {
   pauseChessClocks,
   resumeChessClocks,
   executeChessMove,
@@ -637,6 +645,15 @@ export class PartyRoom extends DurableObject<Env> {
         const replay = this.readReceipt("join", input.requestId);
         if (replay) {
           result = this.replay(replay, digest);
+          return;
+        }
+        if (isRoomSaved(this.ctx.storage.sql)) {
+          result = {
+            ok: false,
+            error: "conflict",
+            message: roomSavedClosedMessage,
+          };
+          this.writeReceipt("join", input.requestId, digest, result);
           return;
         }
         if (!readAdmission(this.ctx.storage.sql).open) {
@@ -1819,6 +1836,132 @@ export class PartyRoom extends DurableObject<Env> {
         throw new Error(endNowClosedMessage);
       }
     });
+  }
+
+  /**
+   * Seals a finished night after its Neon archive completed: phones and the
+   * stage disconnect, joining stays closed, live timers stop, and Durable
+   * Object data plus R2 photos remain. The caller marks the registry saved.
+   */
+  async saveCloseRoom(input: {
+    credentialId: string;
+    secret: string;
+    requestId: string;
+    nowMs: number;
+  }): Promise<
+    | {
+        ok: true;
+        gameId: string;
+        joinCode: string;
+        savedAt: string;
+        phase: "podium";
+        paused: boolean;
+        held: boolean;
+        stateVersion: number;
+      }
+    | Extract<PhaseCommandResult, { ok: false }>
+  > {
+    if (!validRequestId(input.requestId)) {
+      return { ok: false, error: "invalid", message: roundStartMessage };
+    }
+    const allowed = await this.requireControl(
+      input.credentialId,
+      input.secret,
+      input.nowMs,
+    );
+    if (!allowed.ok) {
+      return allowed;
+    }
+    const room = this.readRoom();
+    if (!room) {
+      return {
+        ok: false,
+        error: "unauthenticated",
+        message: roomMissingMessage,
+      };
+    }
+    type SavedClose = {
+      ok: true;
+      gameId: string;
+      joinCode: string;
+      savedAt: string;
+      phase: "podium";
+      paused: boolean;
+      held: boolean;
+      stateVersion: number;
+    };
+    const digest = await payloadDigest({ action: "save-close" });
+    const prior = this.readReceipt("control", input.requestId);
+    if (prior) {
+      return this.replay<SavedClose>(prior, digest);
+    }
+    let result: SavedClose | Extract<PhaseCommandResult, { ok: false }> = {
+      ok: false,
+      error: "invalid",
+      message: roomSaveNotReadyMessage,
+    };
+    try {
+      await commitAndArm(this.ctx.storage, (sql) => {
+        const again = this.readReceipt("control", input.requestId);
+        if (again) {
+          result = this.replay<SavedClose>(again, digest);
+          return;
+        }
+        const marked = markRoomSaved(sql, input.nowMs);
+        const clock = publicClock(createSqlStore(sql));
+        result = {
+          ok: true,
+          gameId: room.game_id,
+          joinCode: room.join_code,
+          savedAt: new Date(marked.savedAt).toISOString(),
+          phase: "podium",
+          paused: clock.paused,
+          held: clock.held,
+          stateVersion: this.readRoom()?.state_version ?? 0,
+        };
+        this.writeReceipt("control", input.requestId, digest, result);
+      });
+    } catch (error) {
+      return {
+        ok: false,
+        error: "invalid",
+        message:
+          error instanceof Error ? error.message : roomSaveNotReadyMessage,
+      };
+    }
+    if (!result.ok) {
+      return result;
+    }
+    for (const socket of this.ctx.getWebSockets()) {
+      const attachment = this.attachment(socket);
+      if (attachment?.role === "control") continue;
+      try {
+        this.send(socket, {
+          kind: "replaced",
+          scope: "private",
+          message: roomSavedClosedMessage,
+        });
+        socket.close(4000, roomSavedClosedMessage);
+      } catch {
+        // A socket that already went away needs no goodbye.
+      }
+    }
+    this.liveDrafts.clear();
+    if (this.draftFlush) {
+      clearTimeout(this.draftFlush);
+      this.draftFlush = undefined;
+    }
+    if (this.broadcastFlush !== undefined) {
+      clearTimeout(this.broadcastFlush);
+      this.broadcastFlush = undefined;
+    }
+    this.dirty.clear();
+    this.privateSnapshots.clear();
+    this.lastViews.clear();
+    this.kartArrivals = new KartInputBuffer();
+    this.kartIngress = new KartIngressCache();
+    this.broadcast(true);
+    return result;
   }
 
   /**
@@ -3272,6 +3415,7 @@ export class PartyRoom extends DurableObject<Env> {
           return;
         }
         assertKartLobbyAction(sql, String(payload.action));
+        assertRoomNotSaved(sql, String(payload.action));
         if (
           readRehearsal(sql) &&
           ["start-demo", "start-birthday", "start-kart-rehearsal"].includes(
@@ -4794,6 +4938,10 @@ export class PartyRoom extends DurableObject<Env> {
             adjustments: recentAdjustments(this.ctx.storage.sql),
             trendControl: this.trendCache.control(sql, stored, roomTrends),
             admission: readAdmission(this.ctx.storage.sql),
+            ...(() => {
+              const saved = readSavedRoom(this.ctx.storage.sql);
+              return saved ? { saved } : {};
+            })(),
             kartLobby: readKartLobby(this.ctx.storage.sql),
             adminPlayers: adminPlayerRows(
               this.ctx.storage.sql,

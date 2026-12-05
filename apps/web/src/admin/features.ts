@@ -251,11 +251,16 @@ export const adminFeatures: readonly AdminFeature[] = [
     group: "after",
     scope: "room",
     path: "results",
-    summary: "The archive, the public results page and result emails.",
-    rehearsal: "Open the public results page; retry delivery and the archive.",
+    summary: "The archive, Save & close, the public results page and result emails.",
+    rehearsal:
+      "Finish a demo to the podium, wait for the archive, then Save & close; open /r for the public page.",
     owns: ["apps/api/src/results", "apps/api/src/archive", "apps/web/src/results"],
     status: (snapshot) =>
-      snapshot.archive ? `Archive ${snapshot.archive.status}` : "Not archived yet",
+      snapshot.saved?.status === "saved"
+        ? "Saved & closed"
+        : snapshot.archive
+          ? `Archive ${snapshot.archive.status}`
+          : "Not archived yet",
   },
   {
     id: "health",

@@ -254,6 +254,7 @@ export type PlayAction =
   | "release-stuck-media"
   | "retry-delivery"
   | "end-now"
+  | "save-close"
   | "destroy";
 
 export type PlayIntent = {

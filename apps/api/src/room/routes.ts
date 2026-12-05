@@ -39,6 +39,8 @@ import {
 } from "../wall/moderation.ts";
 import { acceptedKey } from "../media/keys.ts";
 import { sampleWallPostCount, type SampleMedia } from "./sample.ts";
+import { neonPublicArchive } from "../archive/settle.ts";
+import { toPublicResults } from "../results/project.ts";
 
 /** Pictures shipped with the app, used as sample wall photos. */
 const samplePictures = [
@@ -463,6 +465,7 @@ export function registerRoomRoutes(app: Hono<{ Bindings: Env }>): void {
       "skip",
       "finish",
       "end-now",
+      "save-close",
       "destroy",
       "reveal-names",
       "hide",
@@ -528,6 +531,29 @@ export function registerRoomRoutes(app: Hono<{ Bindings: Env }>): void {
       nowMs: Date.now(),
     };
     const target = room(c.env, gameId.data);
+    if (command === "save-close") {
+      const registry = codes(c.env);
+      const saved = await target.saveCloseRoom(input);
+      if (!saved.ok) {
+        const status = saved.error === "invalid" ? 400 : 401;
+        return roomFailure(status, saved.error, saved.message);
+      }
+      await registry.markRoomSaved({
+        gameId: gameId.data,
+        requestId,
+        savedAt: saved.savedAt,
+      });
+      return jsonData(
+        playCommandSchema.parse({
+          ok: true,
+          phase: saved.phase,
+          paused: saved.paused,
+          held: saved.held,
+          stateVersion: saved.stateVersion,
+          saved: true,
+        }),
+      );
+    }
     if (command === "destroy") {
       const destroyedReply = jsonData(
         playCommandSchema.parse({
@@ -769,12 +795,21 @@ export function registerRoomRoutes(app: Hono<{ Bindings: Env }>): void {
       return roomFailure(404, "not_found", roomMissingMessage);
     }
     const known = await codes(c.env).hasGame(gameId.data);
-    if (!known) {
-      return jsonData(publicResultsSchema.parse({ state: "unknown" }));
+    if (known) {
+      try {
+        const status = await room(c.env, gameId.data).publishedResults();
+        return jsonData(publicResultsSchema.parse(status));
+      } catch {
+        return jsonData(publicResultsSchema.parse({ state: "unknown" }));
+      }
     }
+    // A destroyed room still serves standings from Neon when a publication exists.
     try {
-      const status = await room(c.env, gameId.data).publishedResults();
-      return jsonData(publicResultsSchema.parse(status));
+      const published = await neonPublicArchive(c.env, gameId.data);
+      if (!published) {
+        return jsonData(publicResultsSchema.parse({ state: "unknown" }));
+      }
+      return jsonData(publicResultsSchema.parse(toPublicResults(published)));
     } catch {
       return jsonData(publicResultsSchema.parse({ state: "unknown" }));
     }

@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Button, ConfirmDialog } from "../ui/primitives";
 import { useAdminRoom } from "./room-provider";
 
-/** Ending the game early and destroying the room. Both ask first. */
+/** Ending the game early, saving a finished night, and destroying the room. */
 export function DangerZone() {
   const { snapshot, connection, busy, execute, command } = useAdminRoom();
   const [asking, setAsking] = useState<"end-now" | "destroy" | null>(null);
@@ -11,7 +11,8 @@ export function DangerZone() {
   const reduce = useReducedMotion();
   const locked = busy || connection !== "open" || command.retryable;
   const phase = snapshot.phase;
-  const canEnd = phase !== "lobby" && phase !== "podium";
+  const saved = snapshot.saved?.status === "saved";
+  const canEnd = !saved && phase !== "lobby" && phase !== "podium";
   const codeMatches = typed.trim().toUpperCase() === snapshot.joinCode.toUpperCase();
 
   function close() {
@@ -20,10 +21,10 @@ export function DangerZone() {
   }
 
   return (
-    <section className="admin-danger" aria-label="End or destroy this room">
+    <section className="admin-danger" aria-label="End, save or destroy this room">
       <div>
         <p className="entry-eyebrow">Careful</p>
-        <h2>End or destroy</h2>
+        <h2>End, save or destroy</h2>
       </div>
       <div className="admin-danger-actions">
         <AnimatePresence initial={false} mode="popLayout">
@@ -51,6 +52,21 @@ export function DangerZone() {
               </Button>
             </motion.div>
           ) : null}
+          {saved ? (
+            <motion.div
+              key="saved"
+              layout={!reduce}
+              className="admin-danger-card"
+              initial={{ opacity: 0, y: reduce ? 0 : 6 }}
+              animate={{ opacity: 1, y: 0 }}
+            >
+              <h3>Night saved</h3>
+              <p>
+                Live play is closed. Standings, highlights and photos stay available from
+                Results. You can reopen this room from admin any time to inspect it.
+              </p>
+            </motion.div>
+          ) : null}
           <motion.div
             key="destroy"
             layout={!reduce}
@@ -59,8 +75,9 @@ export function DangerZone() {
           >
             <h3>Destroy this room</h3>
             <p>
-              Disconnects every phone and the stage, deletes players, answers, scores
-              and photos, and frees the join code. This cannot be undone.
+              Disconnects every phone and the stage, deletes players, answers, scores and
+              photos from this room, and frees the join code. Prefer Save & close on
+              Results after the archive finishes if you want to keep the night.
             </p>
             <Button
               variant="danger"
@@ -104,7 +121,9 @@ export function DangerZone() {
       >
         <p>
           Every guest and the stage will see that the room has closed. Players, answers,
-          scores and photos are deleted. An archive already saved for results is kept.
+          scores and photos in this room are deleted. A Neon archive already written for
+          standings is kept, but the public gallery photos are removed and the join code
+          is freed.
         </p>
         <label className="admin-danger-confirm">
           Type <strong>{snapshot.joinCode}</strong> to confirm

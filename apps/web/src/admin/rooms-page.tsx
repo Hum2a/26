@@ -123,7 +123,7 @@ export function RoomsPage({ overview = false }: { overview?: boolean }) {
       <p className="admin-lede">
         {overview
           ? "See the selected room, open a lobby, or jump into tonight’s controls. Creating or switching rooms selects one room for this browser, including its stage."
-          : "Every saved lobby, newest first. Opening a room selects it for this browser, including its stage."}
+          : "Every lobby, newest first — including nights sealed with Save & close. Opening a room selects it for this browser, including its stage."}
       </p>
       <label>
         Custom lobby code (optional){" "}
@@ -205,15 +205,21 @@ export function RoomsPage({ overview = false }: { overview?: boolean }) {
       ) : null}
       {rooms.length > 0 ? (
         <>
-          <h2>{overview ? "Recent rooms" : "Saved rooms"}</h2>
+          <h2>{overview ? "Recent rooms" : "Rooms"}</h2>
           <p>
-            Listed newest first. Open a room to check its current phase and connections.
+            Listed newest first. A Saved badge means Save & close sealed that night; open
+            it to inspect Results without keeping live play open.
           </p>
           <ul className="admin-room-list">
             {(overview ? rooms.slice(0, 3) : rooms).map((room) => (
               <li key={room.gameId}>
                 <div>
                   <strong>{room.joinCode}</strong>
+                  {room.savedAt ? (
+                    <span className="admin-badge" data-tone="ok">
+                      Saved
+                    </span>
+                  ) : null}
                   <time dateTime={room.createdAt}>
                     {new Date(room.createdAt).toLocaleString("en-GB")}
                   </time>
@@ -373,20 +379,41 @@ export function RoomOverview() {
         <div>
           <p className="entry-eyebrow">This room</p>
           <h1>
-            {snapshot.phase === "lobby"
-              ? "Ready for the room."
-              : snapshot.phase === "podium"
-                ? "The night, completed."
-                : "Your room, live."}
+            {snapshot.saved?.status === "saved"
+              ? "This night is saved."
+              : snapshot.phase === "lobby"
+                ? "Ready for the room."
+                : snapshot.phase === "podium"
+                  ? "The night, completed."
+                  : "Your room, live."}
           </h1>
         </div>
-        <span className="admin-badge" data-tone={connection === "open" ? "ok" : "warn"}>
+        <span
+          className="admin-badge"
+          data-tone={
+            snapshot.saved?.status === "saved"
+              ? "ok"
+              : connection === "open"
+                ? "ok"
+                : "warn"
+          }
+        >
           <span
             className="admin-status-dot"
-            data-tone={connection === "open" ? "ok" : "warn"}
+            data-tone={
+              snapshot.saved?.status === "saved"
+                ? "ok"
+                : connection === "open"
+                  ? "ok"
+                  : "warn"
+            }
             aria-hidden="true"
           />
-          {connection === "open" ? "Live" : "Reconnecting"}
+          {snapshot.saved?.status === "saved"
+            ? "Saved"
+            : connection === "open"
+              ? "Live"
+              : "Reconnecting"}
         </span>
       </header>
       <p className="admin-lede">

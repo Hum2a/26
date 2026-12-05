@@ -45,3 +45,30 @@ it("reviews a failed archive retry without changing public or live scores", asyn
     expect.objectContaining({ action: "retry-archive" }),
   );
 });
+
+it("offers Save & close only after a completed archive", async () => {
+  setupControls({
+    ...playingFixture,
+    phase: "podium",
+    archive: { status: "completed", revision: 1, attempts: 1 },
+  });
+  vi.mocked(readSection).mockResolvedValue({ state: "ready", standings: [] });
+  vi.mocked(playRoom).mockResolvedValue({
+    ok: true,
+    phase: "podium",
+    paused: false,
+    held: false,
+    stateVersion: 2,
+    saved: true,
+  });
+  await mountControls(<AdminResultsPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Save & close this night" }));
+  expect(playRoom).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("dialog").querySelectorAll("button")[1]!);
+  await screen.findByText(
+    "This night is saved and closed. Results and photos stay available.",
+  );
+  expect(playRoom).toHaveBeenCalledWith(
+    expect.objectContaining({ action: "save-close" }),
+  );
+});

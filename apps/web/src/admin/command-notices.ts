@@ -104,6 +104,9 @@ export function playNotice(action: PlayAction, phase: RoomPhaseName): string {
   if (action === "end-now") {
     return "The game has ended. The podium is on the stage.";
   }
+  if (action === "save-close") {
+    return "This night is saved and closed. Results and photos stay available.";
+  }
   if (action === "destroy") {
     return "The room was destroyed. Guests were told it has closed.";
   }

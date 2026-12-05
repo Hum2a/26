@@ -93,8 +93,14 @@ export class RoomCodeRegistry extends DurableObject<Env> {
 
   async listRooms(input: { before?: number; limit: number }) {
     const rows = this.ctx.storage.sql
-      .exec<{ cursor: number; game_id: string; join_code: string; created_at: string }>(
-        `SELECT rowid AS cursor, game_id, join_code, created_at FROM code
+      .exec<{
+        cursor: number;
+        game_id: string;
+        join_code: string;
+        created_at: string;
+        saved_at: string | null;
+      }>(
+        `SELECT rowid AS cursor, game_id, join_code, created_at, saved_at FROM code
        WHERE rowid < ? ORDER BY rowid DESC LIMIT ?`,
         input.before ?? Number.MAX_SAFE_INTEGER,
         input.limit + 1,
@@ -106,9 +112,61 @@ export class RoomCodeRegistry extends DurableObject<Env> {
         gameId: row.game_id,
         joinCode: row.join_code,
         createdAt: row.created_at,
+        savedAt: row.saved_at,
       })),
       nextCursor: rows.length > input.limit ? String(page.at(-1)!.cursor) : null,
     };
+  }
+
+  /**
+   * Records that a finished night was saved and closed. The join code stays
+   * listed so Results and admin resume keep working; joining stays closed in
+   * the room itself.
+   */
+  async markRoomSaved(input: {
+    gameId: string;
+    requestId: string;
+    savedAt: string;
+  }): Promise<{ gameId: string; joinCode: string | null; savedAt: string }> {
+    return this.ctx.storage.transactionSync(() => {
+      const sql = this.ctx.storage.sql;
+      const gameId = input.gameId.toUpperCase();
+      const prior = sql
+        .exec<{ result_json: string }>(
+          "SELECT result_json FROM receipt WHERE principal = 'save' AND request_id = ? AND payload_digest = ?",
+          input.requestId,
+          gameId,
+        )
+        .toArray()[0];
+      if (prior) {
+        return JSON.parse(prior.result_json) as {
+          gameId: string;
+          joinCode: string | null;
+          savedAt: string;
+        };
+      }
+      const row = sql
+        .exec<{ join_code: string; saved_at: string | null }>(
+          "SELECT join_code, saved_at FROM code WHERE game_id = ?",
+          gameId,
+        )
+        .toArray()[0];
+      if (!row) {
+        throw new Error("This room could not be found.");
+      }
+      const savedAt = row.saved_at ?? input.savedAt;
+      if (!row.saved_at) {
+        sql.exec("UPDATE code SET saved_at = ? WHERE game_id = ?", savedAt, gameId);
+      }
+      const result = { gameId, joinCode: row.join_code, savedAt };
+      sql.exec(
+        "INSERT INTO receipt (principal, request_id, payload_digest, result_json) VALUES ('save', ?, ?, ?)",
+        input.requestId,
+        gameId,
+        JSON.stringify(result),
+      );
+      return result;
+    });
   }
 
   /**

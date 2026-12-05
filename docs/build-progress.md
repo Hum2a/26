@@ -7722,3 +7722,13 @@ Local tick cadence varied between runs (5.5–7.6 ticks a second) with machine l
 **Review.** The archived cards and metric inputs refresh when the room confirms a publication. The local archive read distinguishes a publication with missing metric rows from a populated one.
 
 **Next.** After an authorised release, open the 21 November room in Admin and compare its question responses and published report with the production archive. Manual production verification is pending.
+
+## 5 December 2026 — Save & close finished nights
+
+**Status.** Implemented so a finished birthday lobby can stop being “open forever” without Destroy wiping it.
+
+**What works.** After podium with archive `completed`, **Results → Save & close this night** seals the room: guests and stage disconnect, joining stays closed, live timers cancel (retention/archive jobs kept), Durable Object data and R2 photos remain, and the registry keeps the join code with `saved_at`. Rooms list shows a Saved badge. Destroy remains for rehearsal junk and now warns that gallery photos go with it. Public `/r/:gameId` can still read Neon standings after a destroy when `DATABASE_URL` is set.
+
+**Checks.** `npm run typecheck` passed. `npm run lint` passed (15 existing Fast Refresh warnings). API `test/save-close.spec.ts` (room project) passed 2/2. Admin web tests for results, danger zone, rooms and features passed 18/18.
+
+**Next.** Open the birthday room in Admin → Results, confirm archive completed, then Save & close. Do not Destroy that room.

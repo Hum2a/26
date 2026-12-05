@@ -1537,6 +1537,17 @@ export const lobbySnapshotSchema = z
       })
       .strict()
       .optional(),
+    /**
+     * Host-only. A saved night keeps its Durable Object, Neon archive and
+     * photos, but live play and joining are closed.
+     */
+    saved: z
+      .object({
+        status: z.literal("saved"),
+        savedAt: z.number().int().nonnegative(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -1563,6 +1574,8 @@ export const adminRoomListSchema = z.object({
       gameId: gameIdSchema,
       joinCode: joinCodeSchema,
       createdAt: z.string().datetime(),
+      /** ISO time when Save & close sealed the night; absent while the room is live. */
+      savedAt: z.string().datetime().nullable().optional(),
     }),
   ),
   nextCursor: z.string().nullable(),
@@ -1603,6 +1616,8 @@ export const playCommandSchema = z
     retried: z.number().int().nonnegative().optional(),
     /** The room was destroyed; its admin pages should leave it. */
     destroyed: z.literal(true).optional(),
+    /** The night was saved and closed; live play stopped, archive kept. */
+    saved: z.literal(true).optional(),
   })
   .strict();
 
