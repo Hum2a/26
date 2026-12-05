@@ -119,6 +119,31 @@ export class RoomCodeRegistry extends DurableObject<Env> {
   }
 
   /**
+   * Rejects a save request id that already sealed a different room, so the
+   * HTTP route can refuse before calling saveCloseRoom.
+   */
+  async assertSaveRequestId(input: {
+    gameId: string;
+    requestId: string;
+  }): Promise<{ ok: true } | { ok: false; error: "digest_mismatch"; message: string }> {
+    const gameId = input.gameId.toUpperCase();
+    const prior = this.ctx.storage.sql
+      .exec<{ payload_digest: string }>(
+        "SELECT payload_digest FROM receipt WHERE principal = 'save' AND request_id = ?",
+        input.requestId,
+      )
+      .toArray()[0];
+    if (prior && prior.payload_digest !== gameId) {
+      return {
+        ok: false,
+        error: "digest_mismatch",
+        message: digestMismatchMessage,
+      };
+    }
+    return { ok: true };
+  }
+
+  /**
    * Records that a finished night was saved and closed. The join code stays
    * listed so Results and admin resume keep working; joining stays closed in
    * the room itself.
@@ -131,6 +156,7 @@ export class RoomCodeRegistry extends DurableObject<Env> {
     | { ok: true; gameId: string; joinCode: string | null; savedAt: string }
     | { ok: false; error: "digest_mismatch" | "not_found"; message: string }
   > {
+    const roomMissing = "This room could not be found.";
     try {
       return this.ctx.storage.transactionSync(() => {
         const sql = this.ctx.storage.sql;
@@ -161,7 +187,7 @@ export class RoomCodeRegistry extends DurableObject<Env> {
           )
           .toArray()[0];
         if (!row) {
-          throw new Error("This room could not be found.");
+          throw new Error(roomMissing);
         }
         const savedAt = row.saved_at ?? input.savedAt;
         if (!row.saved_at) {
@@ -177,12 +203,14 @@ export class RoomCodeRegistry extends DurableObject<Env> {
         return { ok: true as const, ...result };
       });
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "This room could not be found.";
+      const message = error instanceof Error ? error.message : roomMissing;
       if (message === digestMismatchMessage) {
         return { ok: false, error: "digest_mismatch", message };
       }
-      return { ok: false, error: "not_found", message };
+      if (message === roomMissing) {
+        return { ok: false, error: "not_found", message };
+      }
+      throw error;
     }
   }
 

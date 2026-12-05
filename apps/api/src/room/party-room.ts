@@ -896,6 +896,9 @@ export class PartyRoom extends DurableObject<Env> {
     if (!this.readRoom()) {
       return { ok: false, error: "not_found", message: roomMissingMessage };
     }
+    if (isRoomSaved(this.ctx.storage.sql)) {
+      return { ok: false, error: "invalid", message: roomSavedClosedMessage };
+    }
     if (!validRequestId(input.requestId)) {
       return { ok: false, error: "invalid", message: transferInvalidMessage };
     }
@@ -1117,6 +1120,9 @@ export class PartyRoom extends DurableObject<Env> {
     const room = this.readRoom();
     if (!room) {
       return { ok: false, error: "not_found", message: roomMissingMessage };
+    }
+    if (isRoomSaved(this.ctx.storage.sql)) {
+      return { ok: false, error: "invalid", message: roomSavedClosedMessage };
     }
     if (!validRequestId(input.requestId)) {
       return { ok: false, error: "invalid", message: pairingInvalidMessage };

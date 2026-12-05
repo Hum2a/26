@@ -54,6 +54,20 @@ describe("saving and closing a finished night", () => {
       );
     });
 
+    const nowIso = new Date().toISOString();
+    const issuedTransfer = await stub.issueTransfer({
+      playerId: joined.playerId,
+      requestId: crypto.randomUUID(),
+      now: nowIso,
+    });
+    if (!issuedTransfer.ok) throw new Error("expected transfer");
+    const issuedPairing = await stub.issueProjectorPairing({
+      ...control(created),
+      requestId: crypto.randomUUID(),
+      nowMs: Date.now(),
+    });
+    if (!issuedPairing.ok) throw new Error("expected pairing");
+
     const socket = await connect(stub, created.gameId, guestCookie(joined));
     const goodbye = nextMatching(socket, (message) => message.kind === "replaced");
     const closedCode = new Promise<number>((resolve, reject) => {
@@ -113,6 +127,12 @@ describe("saving and closing a finished night", () => {
         )
         .toArray()[0];
       expect(revoked?.count).toBe(0);
+      const openPairing = state.storage.sql
+        .exec<{ count: number }>(
+          `SELECT COUNT(*) AS count FROM projector_pairing WHERE consumed_at IS NULL`,
+        )
+        .toArray()[0];
+      expect(openPairing?.count).toBe(0);
     });
 
     await fireAlarm(stub);
@@ -131,6 +151,20 @@ describe("saving and closing a finished night", () => {
       now: new Date().toISOString(),
     });
     expect(resume).toMatchObject({ ok: false, message: roomSavedClosedMessage });
+
+    const transfer = await stub.redeemTransfer({
+      code: issuedTransfer.code,
+      requestId: crypto.randomUUID(),
+      now: new Date().toISOString(),
+    });
+    expect(transfer).toMatchObject({ ok: false, message: roomSavedClosedMessage });
+
+    const pairing = await stub.redeemProjectorPairing({
+      code: issuedPairing.code,
+      requestId: crypto.randomUUID(),
+      nowMs: Date.now(),
+    });
+    expect(pairing).toMatchObject({ ok: false, message: roomSavedClosedMessage });
 
     const presentation = await stub.verifyPresentation({
       credentialId: created.presentation.credentialId,
@@ -188,6 +222,16 @@ describe("saving and closing a finished night", () => {
         savedAt,
       }),
     ).toMatchObject({ ok: true, gameId: first.gameId });
+    expect(
+      await registry.assertSaveRequestId({
+        gameId: second.gameId,
+        requestId,
+      }),
+    ).toEqual({
+      ok: false,
+      error: "digest_mismatch",
+      message: digestMismatchMessage,
+    });
     expect(
       await registry.markRoomSaved({
         gameId: second.gameId,

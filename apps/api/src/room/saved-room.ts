@@ -1,4 +1,5 @@
 import type { LobbySnapshot } from "@26/shared";
+import { voidPairingCode } from "../credentials/pairing.ts";
 import { readRoundState, writeRoundState } from "../questions/round-state.ts";
 import { changeAdmission } from "./admission.ts";
 import { readRoomArchive } from "../archive/schedule.ts";
@@ -77,6 +78,8 @@ export function markRoomSaved(sql: SqlStorage, nowMs: number): SavedRoomState {
     );
   }
   // Guests and the stage cannot reconnect; control stays for admin resume.
+  voidPairingCode(sql, sealedAt, "presentation");
+  voidPairingCode(sql, sealedAt, "presenter");
   sql.exec(
     `UPDATE credential
      SET revoked_at = ?

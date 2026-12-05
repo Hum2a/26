@@ -531,6 +531,13 @@ export function registerRoomRoutes(app: Hono<{ Bindings: Env }>): void {
     const target = room(c.env, gameId.data);
     if (command === "save-close") {
       const registry = codes(c.env);
+      const receipt = await registry.assertSaveRequestId({
+        gameId: gameId.data,
+        requestId,
+      });
+      if (!receipt.ok) {
+        return roomFailure(409, receipt.error, receipt.message);
+      }
       const saved = await target.saveCloseRoom(input);
       if (!saved.ok) {
         const status = saved.error === "invalid" ? 400 : 401;
