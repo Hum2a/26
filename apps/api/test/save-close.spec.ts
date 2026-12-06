@@ -24,6 +24,19 @@ describe("saving and closing a finished night", () => {
 
     await useMirror(stub);
     await reachPodium(stub, created);
+    // Alarms may settle the mirror export before this call; pin pending so the
+    // readiness gate is what we exercise, not a race against auto-alarms.
+    await runInDurableObject(stub, async (_instance, state) => {
+      state.storage.sql.exec(
+        `UPDATE room_archive SET status = 'pending', last_error = NULL WHERE id = 1`,
+      );
+      state.storage.sql.exec(
+        `UPDATE schedule_job SET due_at = ?, status = 'pending'
+         WHERE job_id = 'archive-export'`,
+        Date.now() + 60_000,
+      );
+    });
+    expect((await stub.snapshotFor("control")).archive?.status).toBe("pending");
     const pending = await stub.saveCloseRoom({
       ...control(created),
       requestId: crypto.randomUUID(),
